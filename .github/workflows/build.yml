@@ -1,0 +1,48 @@
+# Builds WhitePS3Fix for Windows, Linux and macOS. On a tag (v*) the three files are put on that tag's release.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  ODIN: dev-2026-12
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-22.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: laytan/setup-odin@v2
+        with:
+          release: ${{ env.ODIN }}
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: build.bat && move build\WhitePS3Fix.exe WhitePS3Fix_windows.exe
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: sh build.sh && mv build/WhitePS3Fix WhitePS3Fix_linux
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: sh build.sh && ditto -c -k --keepParent build/WhitePS3Fix.app WhitePS3Fix_macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WhitePS3Fix_${{ runner.os }}
+          path: WhitePS3Fix_*
+      - name: Release
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$VERSION" > /dev/null 2>&1 || gh release create "$VERSION" --title "WhitePS3Fix $VERSION" --notes "" || true
+          gh release upload "$VERSION" WhitePS3Fix_*

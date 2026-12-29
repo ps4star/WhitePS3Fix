@@ -1,0 +1,10 @@
+build/
+*.iso
+*.part
+*.self
+*.elf
+*.bin
+*.dkey
+keys
+ldr_curves
+dev.sh

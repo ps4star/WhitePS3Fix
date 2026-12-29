@@ -1,0 +1,51 @@
+# WhitePS3Fix
+
+A small program that patches **your own** Final Fantasy XIII ISO for the PlayStation 3. It reads your ISO, writes a new, patched one beside it and leaves yours unchanged. Windows, macOS and Linux.
+
+| Option | Choices |
+|---|---|
+| Frame rate | **60 FPS**, or **30 FPS** as in the original, for steadiness: the original drops below 30 in places |
+| Anti-aliasing | Off, 2x, **4x** (as in the original) |
+| Create | a whole **patched ISO**, or **only the patched EBOOT.BIN** (8 MB): the one file that changes, for a game that lies unpacked in a folder |
+| FPS counter | off, or on in the corner of the picture |
+
+At 60 FPS the 3D scene is drawn at 1024x576 instead of 1280x720 (menus and the HUD stay as they are). At 30 FPS it keeps the original's 1280x720. 60 FPS is the target, not a promise: in heavy scenes, battles above all, it can still drop. Less anti-aliasing leaves more headroom.
+
+## What you need
+
+- A PS3 that can play backups of your own discs (custom firmware or HEN).
+- An ISO of Final Fantasy XIII, the **English version 1.00**. The program checks it and says so if it is another one.
+  - A *decrypted* ISO works as it is.
+  - An *encrypted* one (a raw dump) also needs its disc key: 32 hex digits, or the `.dkey` file. The new ISO is decrypted.
+- Your PS3 keys file: the file `keys` in scetool's format with the `ldr_curves` file in the same folder. The game's program inside an ISO is always encrypted and signed; the keys are needed to unpack it and to sign the patched one. **This project contains no keys and no part of the game, and cannot help you find either.**
+- For a patched ISO: free space for a second one (about 45 GB), not on a FAT32 disk.
+
+## Use
+
+Start it, choose the ISO (or an `EBOOT.BIN` from it) and the keys file, pick the options, press **Create Patched ISO**. Then play the new ISO as you play your other one. Your saves work with both.
+
+For only the EBOOT.BIN: put it in place of the game's own in `PS3_GAME/USRDIR/`, and keep the old one.
+
+macOS: the app is not signed by Apple; the first time, right-click it and choose Open.
+Linux: `chmod +x WhitePS3Fix_linux`. The Browse buttons use zenity, kdialog or yad; without them type the path or drop the file on the window.
+
+Without the window:
+
+```
+WhitePS3Fix GAME.iso NEW.iso --keys keys --fps 60 --aa 4 [--counter] [--disc-key KEY]
+WhitePS3Fix GAME.iso EBOOT.BIN --eboot --keys keys --fps 60 --aa 4
+```
+
+## How it works
+
+`patches/` holds the difference between the original program and the patched one: only what is new, the rest is copied from your ISO while patching. Before anything is written the program inside your ISO is compared with the one the patch was made for (SHA-256), and the finished ISO is read back and compared.
+
+`src/fix` does the work (ISO, program file, signature, patch), `src` is the window, `tools/mkpatch` makes the patches.
+
+## Build
+
+`sh build.sh` (Linux, macOS) or `build.bat` (Windows), with [Odin](https://odin-lang.org) dev-2026-12 or newer.
+
+## License
+
+[Unlicense](LICENSE). The font is Noto Sans JP ([OFL](assets/font-license-OFL.txt)); the window is drawn with [raylib](https://www.raylib.com) (zlib license). Not affiliated with Square Enix or Sony.
