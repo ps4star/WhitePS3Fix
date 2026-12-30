@@ -12,9 +12,10 @@ Options :: struct {
 	iso, out, keys: string,
 	disc_key:       string, // hex, only for an encrypted ISO
 	fps:            int, // 30, 60
+	res:            int, // 576, 720: the 3D scene's lines
 	set:            Settings,
 	eboot_only:     bool, // `out` is the patched EBOOT.BIN, not an ISO
-	patches:        [2][]u8, // for 30, 60
+	patches:        [2][2][]u8, // for 576, 720; of each for 30, 60
 }
 
 Progress :: struct {
@@ -52,7 +53,7 @@ run_job :: proc(o: ^Options, p: ^Progress) -> (err: string) {
 	defer free_self(&s)
 	s, err = unpack_self(old[:iso.eboot_len], &keys)
 	if err != "" {return}
-	patch, ok := read_patch(o.patches[1 if o.fps == 60 else 0])
+	patch, ok := read_patch(o.patches[1 if o.res == 720 else 0][1 if o.fps == 60 else 0])
 	if !ok {return "This build of WhitePS3Fix has no patch inside."}
 	if !fits(&patch, s.elf) {return fmt.tprintf("This game or version is not supported (disc %s). It has to be an unmodified Final Fantasy XIII, English version 1.00.", iso.id)}
 

@@ -12,7 +12,7 @@ import "fix"
 import rl "vendor:raylib"
 
 W :: 780
-H :: 684
+H :: 712
 
 TEXT :: rl.Color{27, 27, 27, 255}
 DIM :: rl.Color{96, 96, 96, 255}
@@ -36,9 +36,10 @@ App :: struct {
 	focus:    Field,
 	all:      bool, // the focused field's text is selected as a whole
 	fps:      int,
+	res:      int, // 576, 720
 	aa:       int,
 	counter:  bool,
-	only:     int, // 1: write only EBOOT.BIN
+	only:     int, // what to create: 0 a patched ISO, 1 only EBOOT.BIN (UPDATE, a game update for the disc, is shown but cannot be chosen yet)
 	// what the chosen ISO is
 	iso_ok:   bool,
 	iso_enc:  bool,
@@ -56,6 +57,8 @@ App :: struct {
 	font:     [3]rl.Font,
 }
 SIZES := [3]f32{14, 16, 28}
+
+UPDATE :: 2
 
 app: App
 
@@ -75,7 +78,7 @@ gui :: proc() {
 		rl.SetTextureFilter(f.texture, .BILINEAR)
 	}
 	delete(points)
-	app.fps, app.aa, app.out_auto = 60, 4, true
+	app.fps, app.res, app.aa, app.out_auto = 60, 576, 4, true
 	load_settings()
 	when SHOT != "" {if SHOT_ISO != "" {set(.Iso, SHOT_ISO)}}
 	bg := background(scale)
@@ -166,10 +169,11 @@ button :: proc(r: rl.Rectangle, s: string, active := true, accent := false) -> b
 	return active && clicked(r)
 }
 
-// one of a few choices, side by side
-choice :: proc(x, y: f32, names: []string, values: []int, cur: ^int, active: bool) -> (changed: bool) {
+// one of a few choices, side by side; `never`: one that is only shown (greyed out)
+choice :: proc(x, y: f32, names: []string, values: []int, cur: ^int, usable: bool, never := -1) -> (changed: bool) {
 	x := x
 	for n, i in names {
+		active := usable && values[i] != never
 		r := rl.Rectangle{x, y, max(84, width(n) + 32), 32}
 		on := cur^ == values[i]
 		if on {box(r, active ? ACCENT : ACCENT_OFF, active ? ACCENT : ACCENT_OFF)} else {box(r, !active ? OFF : inside(r) ? BTN_HOT : BTN, BTN_BORDER)}
@@ -214,36 +218,45 @@ field :: proc(f: Field, name, hint: string, y: f32, active: bool) {
 	}
 }
 
+CREATE_NOTE := [2]string {
+	"Ready to play; as big as your ISO. Yours is not changed.",
+	"The one file that changes (8 MB). Put it in PS3_GAME/USRDIR of the game's folder.",
+}
+
 page :: proc() {
 	busy := app.job != nil
 	label("WhitePS3Fix", 28, 18, rl.Color{10, 40, 84, 255}, 2)
 	label("Patches your own Final Fantasy XIII ISO for the PlayStation 3", 30, 50, rl.Color{24, 58, 104, 255})
 	label(VERSION, W - 28 - width(VERSION, 0), 26, rl.Color{24, 58, 104, 255}, 0)
 
-	card({24, 80, W - 48, 312})
+	card({24, 80, W - 48, 326})
 	field(.Iso, "Game ISO", "Choose the ISO (or its EBOOT.BIN), or drop it here", 98, !busy)
 	label(app.iso_note != "" ? app.iso_note : "Decrypted ISOs work as they are. Encrypted ones need their disc key.", 192, 134, app.iso_note == "" ? DIM : app.iso_ok ? GOOD : BAD, 0)
 	field(.Disc_Key, "Disc key", app.iso_enc ? "32 hex digits, or choose the .dkey file" : "Only needed for an encrypted ISO", 162, !busy && app.iso_enc)
 	field(.Keys, "PS3 keys", "The file named \"keys\"", 210, !busy)
 	label("Your keys file (scetool format), with \"ldr_curves\" beside it. They unpack and re-sign the game's program.", 192, 246, DIM, 0)
 	label("Create", 44, 286, busy ? FAINT : TEXT)
-	c := choice(190, 278, {"A patched ISO", "Only EBOOT.BIN"}, {0, 1}, &app.only, !busy && !app.iso_bare)
-	label(app.only == 1 ? "The one file that changes (8 MB). Put it in\nPS3_GAME/USRDIR of the game's folder." : "Ready to play; as big as your ISO.\nYours is not changed.", 484, 278, DIM, 0)
-	field(.Out, "Save as", app.only == 1 ? "The new EBOOT.BIN" : "The new ISO", 328, !busy)
+	c := choice(190, 278, {"A patched ISO", "Only EBOOT.BIN", "Fake Update"}, {0, 1, UPDATE}, &app.only, !busy && !app.iso_bare, UPDATE)
+	label("(not available yet)", 522, 287, FAINT, 0)
+	label(CREATE_NOTE[app.only], 192, 314, DIM, 0)
+	field(.Out, "Save as", app.only == 1 ? "The new EBOOT.BIN" : "The new ISO", 342, !busy)
 
-	card({24, 406, W - 48, 172})
-	label("Frame rate", 44, 430, busy ? FAINT : TEXT)
-	c |= choice(190, 422, {"30 FPS", "60 FPS"}, {30, 60}, &app.fps, !busy)
-	label(app.fps == 60 ? "Twice the original's. The 3D scene is\ndrawn at 1024x576 to make it possible." : "The original's rate and resolution,\nbut held more steadily.", 484, 422, DIM, 0)
-	label("Anti-aliasing", 44, 482, busy ? FAINT : TEXT)
-	c |= choice(190, 474, {"Off", "2x", "4x (Vanilla)"}, {0, 2, 4}, &app.aa, !busy)
-	label("Fewer samples leave more headroom\nfor a steady frame rate.", 484, 474, DIM, 0)
-	label("FPS counter", 44, 533, busy ? FAINT : TEXT)
-	toggle(190, 531, &app.counter, !busy)
-	if c {name_out()}
+	card({24, 420, W - 48, 186})
+	label("Frame rate", 44, 442, busy ? FAINT : TEXT)
+	c |= choice(190, 434, {"30 FPS (Vanilla)", "60 FPS"}, {30, 60}, &app.fps, !busy)
+	label(app.fps == 60 ? "Twice the original's. A target, not a\npromise: heavy scenes still drop below it." : "The original's rate, but held\nmore steadily.", 484, 433, DIM, 0)
+	label("Resolution", 44, 486, busy ? FAINT : TEXT)
+	c |= choice(190, 478, {"576p", "720p (Vanilla)"}, {576, 720}, &app.res, !busy)
+	label(app.res == 576 ? "The 3D scene at 1024x576: far less work.\nMenus and the HUD stay as they are." : app.fps == 60 ? "The original's 1280x720. Too much for a\nsteady 60 FPS in many places." : "The original's 1280x720.", 484, 477, DIM, 0)
+	label("Anti-aliasing", 44, 530, busy ? FAINT : TEXT)
+	c |= choice(190, 522, {"Off", "2x", "4x (Vanilla)"}, {0, 2, 4}, &app.aa, !busy)
+	label("Fewer samples leave more headroom\nfor a steady frame rate.", 484, 521, DIM, 0)
+	label("FPS counter", 44, 572, busy ? FAINT : TEXT)
+	toggle(190, 570, &app.counter, !busy)
+	if c {app.finished = false; name_out()}
 
 	// the job
-	y: f32 = 610
+	y: f32 = 638
 	if busy {
 		n := sync.atomic_load(&app.prog.step)
 		part := sync.atomic_load(&app.prog.part)
@@ -377,11 +390,11 @@ name_out :: proc() {
 	for n in 1 ..< 100 {
 		strings.builder_reset(b)
 		if app.only == 1 { // (it has to be called EBOOT.BIN: in a folder that says what it is)
-			fmt.sbprintf(b, "%sWhitePS3Fix %d FPS, %s%s%cEBOOT.BIN", fix.folder_of(p), app.fps, aa, n == 1 ? "" : fmt.tprintf(" (%d)", n), filepath.SEPARATOR)
+			fmt.sbprintf(b, "%sWhitePS3Fix %d FPS, %dp, %s%s%cEBOOT.BIN", fix.folder_of(p), app.fps, app.res, aa, n == 1 ? "" : fmt.tprintf(" (%d)", n), filepath.SEPARATOR)
 			if !os.exists(strings.to_string(b^)) {break}
 			continue
 		}
-		fmt.sbprintf(b, "%s [WhitePS3Fix %d FPS, %s]%s.iso", stem, app.fps, aa, n == 1 ? "" : fmt.tprintf(" (%d)", n))
+		fmt.sbprintf(b, "%s [WhitePS3Fix %d FPS, %dp, %s]%s.iso", stem, app.fps, app.res, aa, n == 1 ? "" : fmt.tprintf(" (%d)", n))
 		if !os.exists(strings.to_string(b^)) {break}
 	}
 }
@@ -393,7 +406,7 @@ start :: proc() {
 	delete(app.opt.iso); delete(app.opt.keys); delete(app.opt.disc_key)
 	text :: proc(f: Field) -> string {return strings.clone(strings.trim_space(strings.to_string(app.text[f])))}
 	app.result = text(.Out)
-	app.opt = {iso = text(.Iso), out = app.result, keys = text(.Keys), disc_key = text(.Disc_Key), fps = app.fps, set = {app.aa, app.counter}, eboot_only = app.only == 1, patches = {PATCH_30, PATCH_60}}
+	app.opt = {iso = text(.Iso), out = app.result, keys = text(.Keys), disc_key = text(.Disc_Key), fps = app.fps, res = app.res, set = {app.aa, app.counter}, eboot_only = app.only == 1, patches = PATCHES}
 	app.prog = {}
 	app.finished = false
 	delete(app.err)
@@ -426,6 +439,7 @@ load_settings :: proc() {
 		switch l[:i] {
 		case "keys": if os.is_file(v) {set(.Keys, v)}
 		case "fps": app.fps = 30 if v == "30" else 60
+		case "res": app.res = 720 if v == "720" else 576
 		case "aa": app.aa = 0 if v == "0" else 2 if v == "2" else 4
 		case "counter": app.counter = v == "1"
 		case "only": app.only = 1 if v == "1" else 0
@@ -436,6 +450,6 @@ save_settings :: proc() {
 	p := settings_path()
 	if p == "" {return}
 	os.mkdir_all(filepath.dir(p))
-	s := fmt.tprintf("keys=%s\nfps=%d\naa=%d\ncounter=%d\nonly=%d\n", strings.to_string(app.text[.Keys]), app.fps, app.aa, int(app.counter), app.only)
+	s := fmt.tprintf("keys=%s\nfps=%d\nres=%d\naa=%d\ncounter=%d\nonly=%d\n", strings.to_string(app.text[.Keys]), app.fps, app.res, app.aa, int(app.counter), app.only)
 	_ = os.write_entire_file(p, transmute([]u8)s)
 }

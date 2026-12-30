@@ -1,4 +1,4 @@
-# Builds WhitePS3Fix for Windows, Linux and macOS. On a tag (v*) the three files are put on that tag's release.
+# Builds WhitePS3Fix for Windows, Linux and macOS. On a tag (v*) a release with the three files is made once all of them are built.
 name: build
 on:
   push:
@@ -38,11 +38,18 @@ jobs:
         with:
           name: WhitePS3Fix_${{ runner.os }}
           path: WhitePS3Fix_*
+          if-no-files-found: error
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
       - name: Release
-        if: github.ref_type == 'tag'
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view "$VERSION" > /dev/null 2>&1 || gh release create "$VERSION" --title "WhitePS3Fix $VERSION" --notes "" || true
-          gh release upload "$VERSION" WhitePS3Fix_*
+        run: gh release create "$VERSION" files/* --title "WhitePS3Fix $VERSION" --notes-file NOTES.md
