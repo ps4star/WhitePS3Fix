@@ -23,15 +23,16 @@ Every frame rate goes with every resolution. *Fake Update* (an update for the ga
 ## What you need
 
 - A PS3 that can play backups of your own discs (custom firmware or HEN).
-- An ISO of Final Fantasy XIII, the **English version 1.00**. The program checks it and says so if it is another one.
+- Final Fantasy XIII, the **American or the European version 1.00** (both discs hold the same game program). The program checks it and says so if it is another one, such as the Japanese one.
   - A *decrypted* ISO works as it is.
-  - An *encrypted* one (a raw dump) also needs its disc key: 32 hex digits, or the `.dkey` file. The new ISO is decrypted.
+  - An *encrypted* ISO (a raw dump) also needs its disc key: 32 hex digits, or the `.dkey` file. The new ISO is decrypted.
+  - A game *unpacked into a folder* (with `PS3_GAME` in it) works too: drop the folder on the window. You get a patched `EBOOT.BIN` beside that folder.
 - Your PS3 keys file: the file `keys` in scetool's format with the `ldr_curves` file in the same folder. The game's program inside an ISO is always encrypted and signed; the keys are needed to unpack it and to sign the patched one. **This project contains no keys and no part of the game, and cannot help you find either.**
 - For a patched ISO: free space for a second one (about 45 GB), not on a FAT32 disk.
 
 ## Use
 
-Start it, choose the ISO (or an `EBOOT.BIN` from it) and the keys file, pick the options, press **Create Patched ISO**. Then play the new ISO as you play your other one. Your saves work with both.
+Start it, choose the ISO (or an `EBOOT.BIN`, or drop the folder of an unpacked game) and the keys file, pick the options, press **Create Patched ISO**. Then play the new ISO as you play your other one. Your saves work with both.
 
 For only the EBOOT.BIN: put it in place of the game's own in `PS3_GAME/USRDIR/`, and keep the old one.
 
@@ -43,6 +44,7 @@ Without the window:
 ```
 WhitePS3Fix GAME.iso NEW.iso --keys keys --fps 60 --res 576 --aa 4 [--counter] [--disc-key KEY]
 WhitePS3Fix GAME.iso EBOOT.BIN --eboot --keys keys --fps 60 --res 576 --aa 4
+WhitePS3Fix GAME_FOLDER EBOOT.BIN --eboot --keys keys --fps 60 --res 576 --aa 4
 ```
 
 ## How it works

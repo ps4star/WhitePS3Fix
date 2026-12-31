@@ -5,6 +5,7 @@ package fix
 import "core:crypto/aes"
 import "core:encoding/hex"
 import "core:os"
+import "core:path/filepath"
 import "core:strings"
 
 SECTOR :: 2048
@@ -15,6 +16,7 @@ Iso :: struct {
 	plain:     [dynamic][2]u32, // the plain areas, first and last sector
 	encrypted: bool,
 	bare:      bool, // not an ISO: the game's EBOOT.BIN itself
+	folder:    bool, // and that one found in the folder of an unpacked game
 	has_key:   bool,
 	ecb:       aes.Context_ECB,
 	eboot:     u32, // sector
@@ -26,6 +28,12 @@ Iso :: struct {
 
 iso_open :: proc(path: string) -> (iso: Iso, err: string) {
 	e: os.Error
+	path := path
+	if os.is_dir(path) {
+		path = game_program(path)
+		if path == "" {return iso, "There is no game program (PS3_GAME/USRDIR/EBOOT.BIN) in this folder."}
+		iso.folder = true
+	}
 	iso.f, e = os.open(path)
 	if e != nil {return iso, "The ISO could not be opened."}
 	iso.size, _ = os.file_size(iso.f)
@@ -50,6 +58,15 @@ iso_open :: proc(path: string) -> (iso: Iso, err: string) {
 	}
 	iso.id = strings.clone(strings.trim_right(string(b[SECTOR + 16:][:32]), " \x00"))
 	return iso, find_eboot(&iso)
+}
+
+// the EBOOT.BIN of an unpacked game: `dir` is the disc's folder, its PS3_GAME, or USRDIR. "": there is none
+@(private)
+game_program :: proc(dir: string) -> string {
+	for sub in ([3][]string{{dir, "PS3_GAME", "USRDIR", "EBOOT.BIN"}, {dir, "USRDIR", "EBOOT.BIN"}, {dir, "EBOOT.BIN"}}) {
+		if p, e := filepath.join(sub, context.temp_allocator); e == nil && os.is_file(p) {return p}
+	}
+	return ""
 }
 
 iso_close :: proc(iso: ^Iso) {

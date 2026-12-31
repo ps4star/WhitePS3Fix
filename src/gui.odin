@@ -43,7 +43,7 @@ App :: struct {
 	// what the chosen ISO is
 	iso_ok:   bool,
 	iso_enc:  bool,
-	iso_bare: bool, // an EBOOT.BIN instead of an ISO
+	iso_bare: bool, // an EBOOT.BIN, or the folder of an unpacked game, instead of an ISO
 	iso_note: string,
 	out_auto: bool, // the new ISO's name follows the choices until the user picks one
 	// the job
@@ -230,8 +230,8 @@ page :: proc() {
 	label(VERSION, W - 28 - width(VERSION, 0), 26, rl.Color{24, 58, 104, 255}, 0)
 
 	card({24, 80, W - 48, 326})
-	field(.Iso, "Game ISO", "Choose the ISO (or its EBOOT.BIN), or drop it here", 98, !busy)
-	label(app.iso_note != "" ? app.iso_note : "Decrypted ISOs work as they are. Encrypted ones need their disc key.", 192, 134, app.iso_note == "" ? DIM : app.iso_ok ? GOOD : BAD, 0)
+	field(.Iso, "Game", "Choose the ISO or EBOOT.BIN, or drop it or the game's folder here", 98, !busy)
+	label(app.iso_note != "" ? app.iso_note : "American or European version. Decrypted ISOs work as they are, encrypted ones need their disc key.", 192, 134, app.iso_note == "" ? DIM : app.iso_ok ? GOOD : BAD, 0)
 	field(.Disc_Key, "Disc key", app.iso_enc ? "32 hex digits, or choose the .dkey file" : "Only needed for an encrypted ISO", 162, !busy && app.iso_enc)
 	field(.Keys, "PS3 keys", "The file named \"keys\"", 210, !busy)
 	label("Your keys file (scetool format), with \"ldr_curves\" beside it. They unpack and re-sign the game's program.", 192, 246, DIM, 0)
@@ -323,7 +323,7 @@ events :: proc() {
 			p := string(l.paths[i])
 			low := strings.to_lower(p, context.temp_allocator)
 			switch {
-			case strings.has_suffix(low, ".iso"), strings.has_suffix(low, "eboot.bin"): set(.Iso, p)
+			case strings.has_suffix(low, ".iso"), strings.has_suffix(low, "eboot.bin"), os.is_dir(p): set(.Iso, p)
 			case strings.has_suffix(low, ".dkey"): set(.Disc_Key, disc_key_text(p))
 			case filepath.base(low) == "keys": set(.Keys, p)
 			}
@@ -371,12 +371,12 @@ events :: proc() {
 look_at_iso :: proc() {
 	p := strings.to_string(app.text[.Iso])
 	app.iso_ok, app.iso_enc, app.iso_bare, app.iso_note = false, false, false, ""
-	if p == "" || !os.is_file(p) {if p != "" {app.iso_note = "There is no such file."}; return}
+	if p == "" || !(os.is_file(p) || os.is_dir(p)) {if p != "" {app.iso_note = "There is no such file or folder."}; return}
 	iso, err := fix.iso_open(p)
 	defer fix.iso_close(&iso)
 	if err != "" {app.iso_note = err; return}
 	app.iso_ok, app.iso_enc, app.iso_bare = true, iso.encrypted, iso.bare
-	if iso.bare {app.only = 1; app.iso_note = "An EBOOT.BIN."; return}
+	if iso.bare {app.only = 1; app.iso_note = "An unpacked game: its EBOOT.BIN gets patched, into a new file." if iso.folder else "An EBOOT.BIN."; return}
 	app.iso_note = "Encrypted PS3 ISO: please add its disc key." if iso.encrypted else "Decrypted PS3 ISO."
 }
 
@@ -387,16 +387,33 @@ name_out :: proc() {
 	stem := p[:len(p) - 4] if len(p) > 4 && strings.equal_fold(p[len(p) - 4:], ".iso") else p
 	aa := app.aa == 0 ? "no AA" : fmt.tprintf("%dx AA", app.aa)
 	b := &app.text[.Out]
+	beside := outside_game(p)
 	for n in 1 ..< 100 {
 		strings.builder_reset(b)
 		if app.only == 1 { // (it has to be called EBOOT.BIN: in a folder that says what it is)
-			fmt.sbprintf(b, "%sWhitePS3Fix %d FPS, %dp, %s%s%cEBOOT.BIN", fix.folder_of(p), app.fps, app.res, aa, n == 1 ? "" : fmt.tprintf(" (%d)", n), filepath.SEPARATOR)
+			fmt.sbprintf(b, "%sWhitePS3Fix %d FPS, %dp, %s%s%cEBOOT.BIN", beside, app.fps, app.res, aa, n == 1 ? "" : fmt.tprintf(" (%d)", n), filepath.SEPARATOR)
 			if !os.exists(strings.to_string(b^)) {break}
 			continue
 		}
 		fmt.sbprintf(b, "%s [WhitePS3Fix %d FPS, %dp, %s]%s.iso", stem, app.fps, app.res, aa, n == 1 ? "" : fmt.tprintf(" (%d)", n))
 		if !os.exists(strings.to_string(b^)) {break}
 	}
+}
+
+// where a new EBOOT.BIN goes: beside the ISO; for an unpacked game beside its folder, so that nothing is added to the game itself
+outside_game :: proc(path: string) -> string {
+	p := path if os.is_dir(path) else fix.folder_of(path)
+	d := strings.trim_right(p, "/\\")
+	inside := os.is_dir(path)
+	for name in ([2]string{"USRDIR", "PS3_GAME"}) {
+		if !strings.equal_fold(filepath.base(d), name) {continue}
+		d = strings.trim_right(fix.folder_of(d), "/\\")
+		inside = true
+	}
+	if !inside {return p}
+	up := fix.folder_of(d)
+	if d != "" && up != "." {return up}
+	return p if strings.has_suffix(p, "/") || strings.has_suffix(p, "\\") else fmt.tprintf("%s%c", p, filepath.SEPARATOR) // (a drive's top folder has nothing beside it)
 }
 
 start :: proc() {

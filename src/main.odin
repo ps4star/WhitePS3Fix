@@ -14,6 +14,7 @@ PATCHES := [2][2][]u8 { // by resolution (576p, 720p) and frame rate (30, 60)
 }
 
 USAGE :: `WhitePS3Fix GAME.iso NEW.iso --keys FILE [options]     (without arguments: the window)
+  GAME.iso can also be an EBOOT.BIN or the folder of an unpacked game, with --eboot
   --keys FILE       the PS3 keys file (scetool's "keys"; "ldr_curves" beside it)
   --fps 30|60       the frame rate (60)
   --res 576|720     the 3D scene's resolution: 1024x576, or 1280x720 as in the original (576)

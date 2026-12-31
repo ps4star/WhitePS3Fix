@@ -35,7 +35,7 @@ run_job :: proc(o: ^Options, p: ^Progress) -> (err: string) {
 	defer iso_close(&iso)
 	iso, err = iso_open(o.iso)
 	if err != "" {return}
-	if iso.bare && !o.eboot_only {return "That is an EBOOT.BIN, not an ISO: only a patched EBOOT.BIN can be made from it."}
+	if iso.bare && !o.eboot_only {return "That is not an ISO: only a patched EBOOT.BIN can be made from it."}
 	if iso.encrypted && !iso_set_key(&iso, o.disc_key) {
 		return "This ISO is encrypted. It needs its disc key (32 hex digits, or a .dkey file)." if strings.trim_space(o.disc_key) == "" else "The disc key does not fit this ISO."
 	}
@@ -55,7 +55,7 @@ run_job :: proc(o: ^Options, p: ^Progress) -> (err: string) {
 	if err != "" {return}
 	patch, ok := read_patch(o.patches[1 if o.res == 720 else 0][1 if o.fps == 60 else 0])
 	if !ok {return "This build of WhitePS3Fix has no patch inside."}
-	if !fits(&patch, s.elf) {return fmt.tprintf("This game or version is not supported (disc %s). It has to be an unmodified Final Fantasy XIII, English version 1.00.", iso.id)}
+	if !fits(&patch, s.elf) {return fmt.tprintf("This game or version is not supported (disc %s). It has to be an unmodified Final Fantasy XIII, the American or the European version 1.00.", iso.id)}
 
 	at_step(p, 2)
 	elf, pok := apply_patch(&patch, s.elf, o.set)
